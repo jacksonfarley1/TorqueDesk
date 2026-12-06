@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block title %}Ticket #{{ order.id }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="eyebrow"><a href="{{ url_for('dashboard') }}">← Work orders</a></p>
+    <h1>Ticket #{{ order.id }} <span class="badge badge-{{ order.status | lower | replace(' ', '-') }}">{{ order.status }}</span></h1>
+    <p class="sub">{{ order.year }} {{ order.make | make }} {{ order.model }} {{ order.trim or '' }} · {{ order.customer_name }}</p>
+  </div>
+  <button type="button" class="btn no-print" id="print-btn">Print estimate</button>
+</div>
+
+<div class="detail-grid">
+  <div class="detail-main">
+    <section class="card">
+      <h2>Estimate</h2>
+      <div class="table-wrap">
+        <table class="lines">
+          <thead><tr><th>Service</th><th class="num">Labor hr</th><th class="num">Parts</th></tr></thead>
+          <tbody>
+            {% for i in items %}
+            <tr><td>{{ i.name }}</td><td class="num">{{ '%.1f' % i.labor_hours }}</td><td class="num">{{ i.parts_cost | money }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <dl class="totals">
+        <dt>Labor ({{ '%.1f' % order.labor_hours }} hr × {{ order.labor_rate | money }})</dt><dd>{{ order.labor_total | money }}</dd>
+        <dt>Parts</dt><dd>{{ order.parts_total | money }}</dd>
+        <dt>Shop supplies</dt><dd>{{ order.supplies_fee | money }}</dd>
+        <dt>Tax on parts</dt><dd>{{ order.tax | money }}</dd>
+        {% if order.discount %}<dt>Labor discount ({{ order.discount_pct | round(1) }}%)</dt><dd>−{{ order.discount | money }}</dd>{% endif %}
+        <dt class="grand">Estimate total</dt><dd class="grand">{{ order.total | money }}</dd>
+        {% if order.final_total is not none %}
+        <dt class="final">Final ({{ '%.1f' % order.actual_labor_hours }} actual hr)</dt><dd class="final">{{ order.final_total | money }}</dd>
+        {% endif %}
+      </dl>
+      {% if order.notes %}<p class="notes"><strong>Tech notes:</strong> {{ order.notes }}</p>{% endif %}
+    </section>
+
+    <section class="card no-print" id="ai-panel" data-order="{{ order.id }}">
+      <div class="card-head">
+        <h2>Customer explanation</h2>
+        <button type="button" class="btn btn-accent" id="ai-btn">{{ 'Rewrite' if order.ai_summary else 'Write with AI' }}</button>
+      </div>
+      <p class="hint">AI drafts a plain-English text you can review and send, so the customer understands what they are approving.</p>
+      <div id="ai-output" class="ai-output" {{ 'hidden' if not order.ai_summary }}>{{ order.ai_summary or '' }}</div>
+      <p id="ai-status" class="status-line" aria-live="polite"></p>
+      <button type="button" class="btn btn-small" id="copy-btn" {{ 'hidden' if not order.ai_summary }}>Copy text</button>
+    </section>
+
+    <section class="card no-print" id="recall-panel" data-order="{{ order.id }}">
+      <div class="card-head">
+        <h2>Safety recalls</h2>
+        <button type="button" class="btn" id="recall-btn">Check NHTSA</button>
+      </div>
+      <p class="hint" id="recall-status" aria-live="polite">
+        {% if order.recall_count is none %}Not checked yet for this {{ order.year }} {{ order.make | make }} {{ order.model }}.
+        {% elif order.recall_count == 0 %}Last check: no recalls on file for this model.
+        {% else %}Last check: {{ order.recall_count }} recall{{ 's' if order.recall_count != 1 }} on file for this model. Click to view.{% endif %}
+      </p>
+      <ul id="recall-list" class="recalls"></ul>
+    </section>
+  </div>
+
+  <aside class="detail-side">
+    <section class="card">
+      <h2>Customer &amp; vehicle</h2>
+      <dl class="facts">
+        <dt>Customer</dt><dd>{{ order.customer_name }}</dd>
+        <dt>Phone</dt><dd>{{ order.phone }}</dd>
+        {% if order.email %}<dt>Email</dt><dd>{{ order.email }}</dd>{% endif %}
+        <dt>VIN</dt><dd class="mono">{{ order.vin }}</dd>
+        <dt>Mileage</dt><dd>{{ order.mileage | miles }}</dd>
+        <dt>Written</dt><dd>{{ order.created_at[:16] }}</dd>
+      </dl>
+    </section>
+
+    {% if allowed %}
+    <section class="card no-print">
+      <h2>Update status</h2>
+      {% for s in allowed %}
+        {% if s == 'Completed' %}
+        <form method="post" action="{{ url_for('change_status', order_id=order.id) }}" class="complete-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="status" value="Completed">
+          <label class="field">Actual labor hours
+            <input name="actual_hours" inputmode="decimal" value="{{ '%.1f' % order.labor_hours }}" required>
+          </label>
+          <button class="btn btn-accent btn-block">Mark completed</button>
+        </form>
+        {% else %}
+        <form method="post" action="{{ url_for('change_status', order_id=order.id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="status" value="{{ s }}">
+          <button class="btn btn-block {{ 'btn-ghost' if s == 'Declined' else 'btn-dark' }}">
+            {{ {'Approved': 'Customer approved', 'Declined': 'Customer declined', 'In Progress': 'Start work', 'Quoted': 'Re-open as quote'}[s] }}
+          </button>
+        </form>
+        {% endif %}
+      {% endfor %}
+    </section>
+    {% endif %}
+
+    <section class="card">
+      <h2>Coming due</h2>
+      {% if recs %}
+      <ul class="recs">
+        {% for r in recs %}
+        <li>
+          <span class="rec-name">{{ r.name }}</span>
+          <span class="rec-meta">every {{ r.interval | miles }} · {{ r.basis }}{% if not r.has_record %} · <em>ask the customer when it was last done</em>{% elif r.overdue_by > 0 %} · <strong>{{ r.overdue_by | miles }} overdue</strong>{% else %} · <strong>due now</strong>{% endif %}</span>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="hint">Nothing else is due based on this car's history at the shop.</p>
+      {% endif %}
+    </section>
+  </aside>
+</div>
+{% endblock %}

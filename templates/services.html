@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Service menu{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="eyebrow">Pricing</p>
+    <h1>Service menu</h1>
+    <p class="sub">Book labor time and parts prices used on every estimate. Labor is billed at {{ settings.LABOR_RATE | money }}/hr.</p>
+  </div>
+</div>
+
+<div class="detail-grid">
+  <section class="card detail-main">
+    <div class="table-wrap">
+      <table class="lines">
+        <thead><tr><th>Service</th><th>Category</th><th class="num">Labor hr</th><th class="num">Parts</th><th class="num">Interval</th></tr></thead>
+        <tbody>
+          {% for s in catalog %}
+          <tr>
+            <td>{{ s.name }}</td><td>{{ s.category }}</td>
+            <td class="num">{{ '%.1f' % s.labor_hours }}</td>
+            <td class="num">{{ s.parts_cost | money }}</td>
+            <td class="num">{{ s.interval_miles | miles if s.interval_miles else '—' }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <aside class="detail-side">
+    <section class="card">
+      <h2>Add a service</h2>
+      {% if errors %}
+      <div class="error-box" role="alert"><ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul></div>
+      {% endif %}
+      <form method="post" action="{{ url_for('services') }}" id="service-form" novalidate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label class="field">Name <input name="name" value="{{ form.get('name', '') }}" required minlength="3" maxlength="60"></label>
+        <label class="field">Category <input name="category" value="{{ form.get('category', '') }}" required list="cats" maxlength="30"></label>
+        <datalist id="cats">{% for c in catalog | map(attribute='category') | unique %}<option value="{{ c }}">{% endfor %}</datalist>
+        <div class="row">
+          <label class="field">Labor hr <input name="labor_hours" inputmode="decimal" value="{{ form.get('labor_hours', '') }}" required></label>
+          <label class="field">Parts $ <input name="parts_cost" inputmode="decimal" value="{{ form.get('parts_cost', '') }}" required></label>
+        </div>
+        <label class="field">Interval (miles) <span class="optional">routine items only</span>
+          <input name="interval_miles" inputmode="numeric" value="{{ form.get('interval_miles', '') }}">
+        </label>
+        <button class="btn btn-accent btn-block">Add to menu</button>
+      </form>
+    </section>
+  </aside>
+</div>
+{% endblock %}

@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}New estimate{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="eyebrow">Write-up</p>
+    <h1>New estimate</h1>
+  </div>
+</div>
+
+{% if errors %}
+<div class="error-box" role="alert">
+  <strong>Please fix the following:</strong>
+  <ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+<form id="order-form" class="order-form" method="post" action="{{ url_for('new_order') }}" novalidate
+      data-labor-rate="{{ settings.LABOR_RATE }}" data-tax-rate="{{ settings.PARTS_TAX_RATE }}"
+      data-supplies-rate="{{ settings.SUPPLIES_RATE }}" data-supplies-cap="{{ settings.SUPPLIES_CAP }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+  <div class="form-grid">
+    <div class="form-main">
+      <fieldset class="card">
+        <legend>Customer</legend>
+        <div class="row">
+          <label class="field">Full name
+            <input name="customer_name" value="{{ form.get('customer_name', '') }}" required minlength="2" maxlength="80" autocomplete="name">
+          </label>
+          <label class="field">Phone
+            <input name="phone" type="tel" value="{{ form.get('phone', '') }}" required placeholder="334-555-0100" autocomplete="tel">
+          </label>
+        </div>
+        <label class="field">Email <span class="optional">optional</span>
+          <input name="email" type="email" value="{{ form.get('email', '') }}" autocomplete="email">
+        </label>
+      </fieldset>
+
+      <fieldset class="card">
+        <legend>Vehicle</legend>
+        <label class="field">VIN
+          <span class="vin-row">
+            <input id="vin" name="vin" value="{{ form.get('vin', '') }}" required maxlength="17" class="mono" placeholder="17 characters" autocapitalize="characters" spellcheck="false">
+            <button type="button" id="decode-vin" class="btn">Decode VIN</button>
+          </span>
+        </label>
+        <p id="vin-status" class="hint" aria-live="polite">Decode fills in the year, make and model from NHTSA.</p>
+        <div class="row row-4">
+          <label class="field">Year <input id="year" name="year" inputmode="numeric" value="{{ form.get('year', '') }}" required></label>
+          <label class="field">Make <input id="make" name="make" value="{{ form.get('make', '') }}" required></label>
+          <label class="field">Model <input id="model" name="model" value="{{ form.get('model', '') }}" required></label>
+          <label class="field">Trim <input id="trim" name="trim" value="{{ form.get('trim', '') }}"></label>
+        </div>
+        <label class="field field-narrow">Current mileage
+          <input name="mileage" inputmode="numeric" value="{{ form.get('mileage', '') }}" required placeholder="e.g. 148500">
+        </label>
+      </fieldset>
+
+      <fieldset class="card">
+        <legend>Services</legend>
+        {% for category, group in catalog | groupby('category') %}
+          <h3 class="svc-cat">{{ category }}</h3>
+          <div class="svc-grid">
+            {% for s in group %}
+            <label class="svc">
+              <input type="checkbox" name="services" value="{{ s.id }}" data-hours="{{ s.labor_hours }}" data-parts="{{ s.parts_cost }}" {{ 'checked' if s.id in selected }}>
+              <span class="svc-body">
+                <span class="svc-name">{{ s.name }}</span>
+                <span class="svc-meta">{{ s.labor_hours }} hr · parts {{ s.parts_cost | money }}</span>
+              </span>
+            </label>
+            {% endfor %}
+          </div>
+        {% endfor %}
+        <p class="field-error" id="services-error" hidden></p>
+      </fieldset>
+
+      <fieldset class="card">
+        <legend>Extras</legend>
+        <label class="field field-narrow">Labor discount (%) <span class="optional">0–20</span>
+          <input id="discount" name="discount_pct" inputmode="decimal" value="{{ form.get('discount_pct', '') }}" placeholder="0">
+        </label>
+        <label class="field">Notes for the tech <span class="optional">optional</span>
+          <textarea name="notes" rows="3" maxlength="500">{{ form.get('notes', '') }}</textarea>
+        </label>
+      </fieldset>
+    </div>
+
+    <aside class="summary card" aria-live="polite">
+      <h2>Estimate preview</h2>
+      <dl class="totals">
+        <dt>Labor (<span id="p-hours">0.0</span> hr × {{ settings.LABOR_RATE | money }})</dt><dd id="p-labor">$0.00</dd>
+        <dt>Parts</dt><dd id="p-parts">$0.00</dd>
+        <dt>Shop supplies</dt><dd id="p-supplies">$0.00</dd>
+        <dt>Tax on parts</dt><dd id="p-tax">$0.00</dd>
+        <dt>Labor discount</dt><dd id="p-discount">−$0.00</dd>
+        <dt class="grand">Total</dt><dd class="grand" id="p-total">$0.00</dd>
+      </dl>
+      <p class="hint">Preview only. The server calculates the official total when you save.</p>
+      <button type="submit" class="btn btn-accent btn-block">Save estimate</button>
+    </aside>
+  </div>
+</form>
+{% endblock %}
